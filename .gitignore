@@ -1,3 +1,5 @@
 *.exe
 *.exe~
 .cursor/
+.idea/
+.vscode/
