@@ -55,6 +55,9 @@ var (
 	procRedrawWindow                  = user32.NewProc("RedrawWindow")
 	procTrackMouseEvent               = user32.NewProc("TrackMouseEvent")
 	procPostMessageW                  = user32.NewProc("PostMessageW")
+	procSetWindowsHookExW             = user32.NewProc("SetWindowsHookExW")
+	procCallNextHookEx                = user32.NewProc("CallNextHookEx")
+	procUnhookWindowsHookEx           = user32.NewProc("UnhookWindowsHookEx")
 	procLoadIconW                     = user32.NewProc("LoadIconW")
 	procDestroyIcon                   = user32.NewProc("DestroyIcon")
 	procCreateIconIndirect            = user32.NewProc("CreateIconIndirect")
@@ -138,6 +141,7 @@ const (
 	wmLButtonUp         = 0x0202
 	wmRButtonDown       = 0x0204
 	wmRButtonUp         = 0x0205
+	whMouseLL           = 14
 	maNoActivate        = 3
 	vkLButton           = 1
 	vkRButton           = 2

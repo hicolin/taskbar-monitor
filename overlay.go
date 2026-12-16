@@ -69,6 +69,7 @@ type overlay struct {
 	cleared        bool
 	hot            bool
 	tipShown       bool
+	tipHit         rect
 	hoverTicks     int
 	awayTicks      int
 	menuOpen       bool
@@ -123,6 +124,7 @@ func newOverlay() (*overlay, error) {
 	procSetTimer.Call(hwnd, 2, 100, 0)
 	ov := &overlay{hwnd: hwnd, render: newRenderer(), tipHwnd: tipHwnd, tip: newRenderer()}
 	current = ov
+	installMouseHook()
 	ov.snap = readSnapshot()
 	ov.installTray()
 	ov.tick()
@@ -250,9 +252,11 @@ func (o *overlay) showTip(tb taskbarInfo) {
 		return
 	}
 	anchor := windowRect(o.hwnd)
-	if err := o.tip.presentTip(o.tipHwnd, tb.dpi, anchor, tb.bounds, o.snap, systemPalette()); err != nil {
+	hit, err := o.tip.presentTip(o.tipHwnd, tb.dpi, anchor, tb.bounds, o.snap, systemPalette())
+	if err != nil {
 		return
 	}
+	o.tipHit = hit
 	procSetWindowPos.Call(o.tipHwnd, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate|swpShowWindow)
 	o.tipShown = true
 }
@@ -268,6 +272,7 @@ func (o *overlay) hideTip() {
 		procShowWindow.Call(o.tipHwnd, swHide)
 	}
 	o.tipShown = false
+	o.tipHit = rect{}
 }
 
 func windowRect(hwnd uintptr) rect {
@@ -296,12 +301,73 @@ func (o *overlay) popup() {
 }
 
 var (
-	current    *overlay
-	wndProcPtr uintptr
+	current      *overlay
+	wndProcPtr   uintptr
+	mouseHookPtr uintptr
+	mouseHook    uintptr
 )
 
 func init() {
 	wndProcPtr = windowsNewCallback(wndProc)
+	mouseHookPtr = windowsNewCallback(mouseHookProc)
+}
+
+// Layered pixels with zero alpha never receive the click, so a right-click in
+// the gaps falls through to the taskbar. Claim that area here. A right-click
+// on the detail card is swallowed and opens nothing.
+func installMouseHook() {
+	if mouseHook != 0 {
+		return
+	}
+	mouseHook, _, _ = procSetWindowsHookExW.Call(whMouseLL, mouseHookPtr, 0, 0)
+	if mouseHook == 0 {
+		mouseHook, _, _ = procSetWindowsHookExW.Call(whMouseLL, mouseHookPtr, moduleHandle(), 0)
+	}
+}
+
+func removeMouseHook() {
+	if mouseHook == 0 {
+		return
+	}
+	procUnhookWindowsHookEx.Call(mouseHook)
+	mouseHook = 0
+}
+
+func mouseHookProc(code, wparam, lparam uintptr) uintptr {
+	if int32(code) >= 0 && (wparam == wmRButtonDown || wparam == wmRButtonUp) {
+		switch rightClickTarget(lparam) {
+		case hitBar:
+			if wparam == wmRButtonUp {
+				procPostMessageW.Call(current.hwnd, wmRButtonUp, 0, 0)
+			}
+			return 1
+		case hitTip:
+			return 1
+		}
+	}
+	next, _, _ := procCallNextHookEx.Call(0, code, wparam, lparam)
+	return next
+}
+
+const (
+	hitNone = iota
+	hitBar
+	hitTip
+)
+
+func rightClickTarget(lparam uintptr) int {
+	if current == nil || current.hidden || current.menuOpen || lparam == 0 {
+		return hitNone
+	}
+	pt := *(*point)(unsafe.Pointer(lparam))
+	if current.tipShown && contains(current.tipHit, pt) {
+		return hitTip
+	}
+	visible, _, _ := procIsWindowVisible.Call(current.hwnd)
+	if visible != 0 && contains(windowRect(current.hwnd), pt) {
+		return hitBar
+	}
+	return hitNone
 }
 
 func windowsNewCallback(fn any) uintptr {

@@ -27,6 +27,7 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 			current.onTray(lparam)
 			return 0
 		case wmClose, wmDestroy:
+			removeMouseHook()
 			current.removeTray()
 			procPostQuitMessage.Call(0)
 			return 0

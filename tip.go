@@ -12,17 +12,17 @@ type tipRow struct {
 	color        color
 }
 
-func (r *renderer) presentTip(hwnd uintptr, dpi uint32, anchor, screen rect, snap snapshot, pal palette) error {
+func (r *renderer) presentTip(hwnd uintptr, dpi uint32, anchor, screen rect, snap snapshot, pal palette) (rect, error) {
 	barH := int(anchor.Bottom - anchor.Top)
 	if barH < 36 {
 		barH = 48
 	}
 	if err := r.ensureFont(barH, dpi); err != nil {
-		return err
+		return rect{}, err
 	}
 	if r.maskBits == 0 {
 		if err := r.ensureBitmaps(420, 200); err != nil {
-			return err
+			return rect{}, err
 		}
 	}
 	rows := tipRows(snap, pal)
@@ -30,7 +30,7 @@ func (r *renderer) presentTip(hwnd uintptr, dpi uint32, anchor, screen rect, sna
 	shadow := r.px(12)
 	bw, bh := cardW+shadow*2, cardH+shadow*2
 	if err := r.ensureBitmaps(bw, bh); err != nil {
-		return err
+		return rect{}, err
 	}
 	clearAll(r.outBits, r.w*r.h*4)
 	r.paintCard(shadow, cardW, cardH, rows, pal)
@@ -67,9 +67,11 @@ func (r *renderer) presentTip(hwnd uintptr, dpi uint32, anchor, screen rect, sna
 	runtime.KeepAlive(&src)
 	runtime.KeepAlive(&blend)
 	if ret == 0 {
-		return fmt.Errorf("更新悬浮窗失败: %v", err)
+		return rect{}, fmt.Errorf("更新悬浮窗失败: %v", err)
 	}
-	return nil
+	left := x + int32(shadow)
+	top := y + int32(shadow)
+	return rect{left, top, left + int32(cardW), top + int32(cardH)}, nil
 }
 
 func tipRows(snap snapshot, pal palette) []tipRow {
