@@ -70,6 +70,9 @@ type overlay struct {
 	hot            bool
 	tipShown       bool
 	hoverTicks     int
+	awayTicks      int
+	menuOpen       bool
+	dismissed      bool
 	hidden         bool
 	trayIcon       uintptr
 	trayOwned      bool
@@ -175,15 +178,26 @@ func (o *overlay) tick() {
 }
 
 func (o *overlay) pollHover() {
-	if o.hidden {
+	if o.hidden || o.menuOpen {
 		return
 	}
 	if !o.cursorOver() {
 		o.hoverTicks = 0
+		o.awayTicks++
+		if (o.hot || o.tipShown) && o.awayTicks < 2 {
+			return
+		}
 		if o.hot || o.tipShown {
 			o.hot = false
 			o.hideTip()
 		}
+		if o.awayTicks >= 2 {
+			o.dismissed = false
+		}
+		return
+	}
+	o.awayTicks = 0
+	if o.dismissed {
 		return
 	}
 	if o.hoverTicks < 3 {
@@ -201,8 +215,10 @@ func (o *overlay) pollHover() {
 func (o *overlay) cursorOver() bool {
 	var pt point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-	r := windowRect(o.hwnd)
-	return pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom
+	if contains(windowRect(o.hwnd), pt) {
+		return true
+	}
+	return o.tipShown && contains(windowRect(o.tipHwnd), pt)
 }
 
 func (o *overlay) showTip(tb taskbarInfo) {
@@ -230,9 +246,15 @@ func windowRect(hwnd uintptr) rect {
 	return r
 }
 
+func contains(r rect, pt point) bool {
+	return pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom
+}
+
 func (o *overlay) popup() {
 	o.hot = false
+	o.hoverTicks = 0
 	o.hideTip()
+	o.dismissed = true
 	menu := o.buildMenu(false)
 	if menu == 0 {
 		return

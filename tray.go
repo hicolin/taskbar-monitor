@@ -133,7 +133,9 @@ func (o *overlay) runMenu(menu uintptr, fromTray bool) {
 		flags |= tpmRightAlign
 	}
 	procSetForegroundWindow.Call(o.hwnd)
+	o.menuOpen = true
 	cmd, _, _ := procTrackPopupMenu.Call(menu, flags, uintptr(pt.X), uintptr(pt.Y), 0, o.hwnd, 0)
+	o.menuOpen = false
 	procPostMessageW.Call(o.hwnd, 0, 0, 0)
 	o.command(cmd)
 }
@@ -173,6 +175,8 @@ func (o *overlay) toggleHidden() {
 	o.hidden = !o.hidden
 	o.hot = false
 	o.hoverTicks = 0
+	o.awayTicks = 0
+	o.dismissed = false
 	o.hideTip()
 	if o.hidden {
 		procShowWindow.Call(o.hwnd, swHide)
