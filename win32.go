@@ -12,9 +12,14 @@ var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	shell32  = windows.NewLazySystemDLL("shell32.dll")
 	uxtheme  = windows.NewLazySystemDLL("uxtheme.dll")
+	dwmapi   = windows.NewLazySystemDLL("dwmapi.dll")
 
 	procFindWindowW                   = user32.NewProc("FindWindowW")
 	procGetWindowRect                 = user32.NewProc("GetWindowRect")
+	procSetParent                     = user32.NewProc("SetParent")
+	procGetParent                     = user32.NewProc("GetParent")
+	procScreenToClient                = user32.NewProc("ScreenToClient")
+	procGetWindow                     = user32.NewProc("GetWindow")
 	procGetDpiForWindow               = user32.NewProc("GetDpiForWindow")
 	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
 	procRegisterClassExW              = user32.NewProc("RegisterClassExW")
@@ -29,6 +34,12 @@ var (
 	procSetWindowLongPtrW             = user32.NewProc("SetWindowLongPtrW")
 	procLoadCursorW                   = user32.NewProc("LoadCursorW")
 	procGetCursorPos                  = user32.NewProc("GetCursorPos")
+	procGetAsyncKeyState              = user32.NewProc("GetAsyncKeyState")
+	procGetForegroundWindow           = user32.NewProc("GetForegroundWindow")
+	procGetWindowLongPtrW             = user32.NewProc("GetWindowLongPtrW")
+	procGetWindowThreadProcessId      = user32.NewProc("GetWindowThreadProcessId")
+	procIsWindowVisible               = user32.NewProc("IsWindowVisible")
+	procGetTickCount                  = kernel32.NewProc("GetTickCount")
 	procCreatePopupMenu               = user32.NewProc("CreatePopupMenu")
 	procAppendMenuW                   = user32.NewProc("AppendMenuW")
 	procTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
@@ -83,8 +94,10 @@ var (
 
 	procSHAppBarMessage = shell32.NewProc("SHAppBarMessage")
 
-	procOpenThemeData   = uxtheme.NewProc("OpenThemeData")
-	procDrawThemeTextEx = uxtheme.NewProc("DrawThemeTextEx")
+	procOpenThemeData         = uxtheme.NewProc("OpenThemeData")
+	procDrawThemeTextEx       = uxtheme.NewProc("DrawThemeTextEx")
+	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
+	procDwmGetWindowAttribute = dwmapi.NewProc("DwmGetWindowAttribute")
 )
 
 const (
@@ -99,34 +112,50 @@ const (
 	swShow   = 5
 	swShowNA = 8
 
-	swpNoSize     = 0x0001
-	swpNoMove     = 0x0002
-	swpNoActivate = 0x0010
-	swpShowWindow = 0x0040
+	swpNoSize       = 0x0001
+	swpNoMove       = 0x0002
+	swpNoActivate   = 0x0010
+	swpNoRedraw     = 0x0008
+	swpFrameChanged = 0x0020
+	swpShowWindow   = 0x0040
+	swpHideWindow   = 0x0080
 
-	wmDestroy        = 0x0002
-	wmClose          = 0x0010
-	wmSetIcon        = 0x0080
-	wmSetFont        = 0x0030
-	wmKeyDown        = 0x0100
-	wmCommand        = 0x0111
-	wmTimer          = 0x0113
-	wmMouseMove      = 0x0200
-	wmLButtonUp      = 0x0202
-	wmRButtonUp      = 0x0205
-	wmContext        = 0x007B
-	wmMouseHover     = 0x02A1
-	wmMouseLeave     = 0x02A3
-	wmCtlColorStatic = 0x0138
-	wmCtlColorBtn    = 0x0135
-	wmDpiChanged     = 0x02E0
-	wmTray           = 0x8001
+	wmWindowPosChanging = 0x0046
+	wmWindowPosChanged  = 0x0047
+	wmActivate          = 0x0006
+	wmEraseBkgnd        = 0x0014
+	wmNcActivate        = 0x0086
+	wmDestroy           = 0x0002
+	wmClose             = 0x0010
+	wmSetIcon           = 0x0080
+	wmSetFont           = 0x0030
+	wmKeyDown           = 0x0100
+	wmCommand           = 0x0111
+	wmTimer             = 0x0113
+	wmMouseActivate     = 0x0021
+	wmMouseMove         = 0x0200
+	wmLButtonDown       = 0x0201
+	wmLButtonUp         = 0x0202
+	wmRButtonDown       = 0x0204
+	wmRButtonUp         = 0x0205
+	maNoActivate        = 3
+	vkLButton           = 1
+	vkRButton           = 2
+	wmContext           = 0x007B
+	wmMouseHover        = 0x02A1
+	wmMouseLeave        = 0x02A3
+	wmCtlColorStatic    = 0x0138
+	wmCtlColorBtn       = 0x0135
+	wmDpiChanged        = 0x02E0
+	wmTray              = 0x8001
 
 	wsChild        = 0x40000000
 	wsVisible      = 0x10000000
 	wsCaption      = 0x00C00000
 	wsSysMenu      = 0x00080000
 	wsClipChildren = 0x02000000
+	wsClipSiblings = 0x04000000
+	gwHwndPrev     = 3
 	wsTabStop      = 0x00010000
 	wsGroup        = 0x00020000
 
@@ -153,8 +182,19 @@ const (
 
 	idcArrow = 32512
 
-	hwndTopmost = ^uintptr(0)
-	gwlpOwner   = ^uintptr(7)
+	hwndTop        = 0
+	hwndBottom     = 1
+	hwndNotTopmost = ^uintptr(1)
+	hwndTopmost    = ^uintptr(0)
+
+	dwmwaNcRenderingPolicy         = 2
+	dwmwaTransitionsForcedDisabled = 3
+	dwmNcRenderingDisabled         = 1
+	dwmwaCloak                     = 13
+	dwmwaCloaked                   = 14
+	gwlStyle                       = ^uintptr(15)
+	gwlExStyle                     = ^uintptr(19)
+	gwlpOwner                      = ^uintptr(7)
 
 	biRGB            = 0
 	dibRGBColors     = 0
@@ -215,6 +255,13 @@ type point struct {
 
 type size struct {
 	CX, CY int32
+}
+
+type windowPos struct {
+	Hwnd            uintptr
+	HwndInsertAfter uintptr
+	X, Y, Cx, Cy    int32
+	Flags           uint32
 }
 
 type msg struct {

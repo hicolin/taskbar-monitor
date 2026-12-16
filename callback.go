@@ -9,6 +9,10 @@ func syscallCallback(fn any) uintptr {
 func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 	if current != nil && hwnd == current.hwnd {
 		switch msg {
+		case wmMouseActivate:
+			return maNoActivate
+		case wmEraseBkgnd, wmLButtonDown, wmLButtonUp, wmRButtonDown:
+			return 0
 		case wmTimer:
 			if wparam == 2 {
 				current.pollHover()

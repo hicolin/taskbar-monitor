@@ -164,10 +164,10 @@ func (o *overlay) tick() {
 		procRedrawWindow.Call(tb.hwnd, 0, 0, 0x185)
 		o.cleared = true
 	}
+	o.embed(tb)
 	if err := o.render.present(o.hwnd, tb, o.snap, systemPalette()); err != nil {
 		return
 	}
-	procSetWindowPos.Call(o.hwnd, hwndTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate|swpShowWindow)
 	if o.hot {
 		o.showTip(tb)
 		return
@@ -177,8 +177,32 @@ func (o *overlay) tick() {
 	}
 }
 
+func (o *overlay) embed(tb taskbarInfo) {
+	if tb.hwnd == 0 {
+		return
+	}
+	parent, _, _ := procGetParent.Call(o.hwnd)
+	if parent == tb.hwnd {
+		return
+	}
+	procSetWindowPos.Call(o.hwnd, hwndNotTopmost, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+	style, _, _ := procGetWindowLongPtrW.Call(o.hwnd, gwlStyle)
+	style &^= wsPopup
+	style |= wsChild | wsVisible | wsClipSiblings
+	procSetWindowLongPtrW.Call(o.hwnd, gwlStyle, style)
+	ex, _, _ := procGetWindowLongPtrW.Call(o.hwnd, gwlExStyle)
+	ex &^= wsExTopmost | wsExToolwin
+	procSetWindowLongPtrW.Call(o.hwnd, gwlExStyle, ex)
+	procSetParent.Call(o.hwnd, tb.hwnd)
+	procSetWindowPos.Call(o.hwnd, hwndTop, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate|swpFrameChanged)
+}
+
 func (o *overlay) pollHover() {
 	if o.hidden || o.menuOpen {
+		return
+	}
+	if mouseDown() {
+		o.hoverTicks = 0
 		return
 	}
 	if !o.cursorOver() {
@@ -233,6 +257,12 @@ func (o *overlay) showTip(tb taskbarInfo) {
 	o.tipShown = true
 }
 
+func mouseDown() bool {
+	left, _, _ := procGetAsyncKeyState.Call(vkLButton)
+	right, _, _ := procGetAsyncKeyState.Call(vkRButton)
+	return left&0x8000 != 0 || right&0x8000 != 0
+}
+
 func (o *overlay) hideTip() {
 	if o.tipHwnd != 0 {
 		procShowWindow.Call(o.tipHwnd, swHide)
@@ -253,10 +283,12 @@ func contains(r rect, pt point) bool {
 func (o *overlay) popup() {
 	o.hot = false
 	o.hoverTicks = 0
-	o.hideTip()
 	o.dismissed = true
+	o.menuOpen = true
+	o.hideTip()
 	menu := o.buildMenu(false)
 	if menu == 0 {
+		o.menuOpen = false
 		return
 	}
 	defer procDestroyMenu.Call(menu)

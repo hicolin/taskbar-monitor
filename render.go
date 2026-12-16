@@ -68,14 +68,22 @@ func (r *renderer) present(hwnd uintptr, tb taskbarInfo, snap snapshot, pal pale
 	}
 	r.draw(snap, pal)
 	x, y := place(tb, width, height)
-	dst := point{x, y}
 	sz := size{int32(width), int32(height)}
 	src := point{}
 	blend := blendFunction{SourceConstantAlpha: 255, AlphaFormat: acSrcAlpha}
+	var dstPtr uintptr
+	parent, _, _ := procGetParent.Call(hwnd)
+	if parent == 0 {
+		dst := point{x, y}
+		dstPtr = uintptr(unsafe.Pointer(&dst))
+		runtime.KeepAlive(&dst)
+	} else {
+		seatChild(hwnd, parent, x, y, int32(width), int32(height))
+	}
 	ret, _, err := procUpdateLayeredWindow.Call(
 		hwnd,
 		0,
-		uintptr(unsafe.Pointer(&dst)),
+		dstPtr,
 		uintptr(unsafe.Pointer(&sz)),
 		r.outDC,
 		uintptr(unsafe.Pointer(&src)),
@@ -83,7 +91,6 @@ func (r *renderer) present(hwnd uintptr, tb taskbarInfo, snap snapshot, pal pale
 		uintptr(unsafe.Pointer(&blend)),
 		ulwAlpha,
 	)
-	runtime.KeepAlive(&dst)
 	runtime.KeepAlive(&sz)
 	runtime.KeepAlive(&src)
 	runtime.KeepAlive(&blend)
@@ -91,6 +98,26 @@ func (r *renderer) present(hwnd uintptr, tb taskbarInfo, snap snapshot, pal pale
 		return fmt.Errorf("更新窗口失败: %v", err)
 	}
 	return nil
+}
+
+func seatChild(hwnd, parent uintptr, screenX, screenY, width, height int32) {
+	pt := point{screenX, screenY}
+	procScreenToClient.Call(parent, uintptr(unsafe.Pointer(&pt)))
+	runtime.KeepAlive(&pt)
+	var cur rect
+	procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&cur)))
+	runtime.KeepAlive(&cur)
+	same := cur.Left == screenX && cur.Top == screenY && cur.Right-cur.Left == width && cur.Bottom-cur.Top == height
+	above, _, _ := procGetWindow.Call(hwnd, gwHwndPrev)
+	visible, _, _ := procIsWindowVisible.Call(hwnd)
+	if same && above == 0 && visible != 0 {
+		return
+	}
+	flags := uintptr(swpNoActivate | swpNoRedraw)
+	if visible == 0 {
+		flags |= swpShowWindow
+	}
+	procSetWindowPos.Call(hwnd, hwndTop, uintptr(pt.X), uintptr(pt.Y), uintptr(width), uintptr(height), flags)
 }
 
 func place(tb taskbarInfo, width, height int) (int32, int32) {

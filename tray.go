@@ -132,8 +132,8 @@ func (o *overlay) runMenu(menu uintptr, fromTray bool) {
 	if fromTray {
 		flags |= tpmRightAlign
 	}
-	procSetForegroundWindow.Call(o.hwnd)
 	o.menuOpen = true
+	procSetForegroundWindow.Call(o.hwnd)
 	cmd, _, _ := procTrackPopupMenu.Call(menu, flags, uintptr(pt.X), uintptr(pt.Y), 0, o.hwnd, 0)
 	o.menuOpen = false
 	procPostMessageW.Call(o.hwnd, 0, 0, 0)
