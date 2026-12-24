@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -79,32 +80,102 @@ func configPath() (string, error) {
 }
 
 func startupEnabled() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
-	if err != nil {
+	v := startupValue()
+	if v == "" {
 		return false
 	}
-	defer k.Close()
-	v, _, err := k.GetStringValue(runValueName)
-	return err == nil && v != ""
+	exe, err := currentExePath()
+	if err != nil {
+		return true
+	}
+	return sameExePath(v, exe)
 }
 
 func setStartup(on bool) {
+	if err := writeStartup(on); err != nil {
+		messageBox(err.Error())
+	}
+}
+
+func repairStartupPath() {
+	if startupValue() == "" {
+		return
+	}
+	exe, err := currentExePath()
+	if err != nil {
+		return
+	}
+	if sameExePath(startupValue(), exe) {
+		return
+	}
+	_ = writeStartup(true)
+}
+
+func startupValue() string {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	v, _, err := k.GetStringValue(runValueName)
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+func writeStartup(on bool) error {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
 	if err != nil {
-		messageBox("无法修改开机启动")
-		return
+		return errStartupWrite
 	}
 	defer k.Close()
 	if !on {
 		_ = k.DeleteValue(runValueName)
-		return
+		return nil
 	}
-	exe, err := os.Executable()
+	exe, err := currentExePath()
 	if err != nil {
-		messageBox("无法取得程序路径")
-		return
+		return errStartupPath
 	}
 	if err := k.SetStringValue(runValueName, `"`+exe+`"`); err != nil {
-		messageBox("无法写入开机启动")
+		return errStartupWrite
 	}
+	return nil
 }
+
+func currentExePath() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return normalizeExePath(exe), nil
+}
+
+func sameExePath(a, b string) bool {
+	return strings.EqualFold(normalizeExePath(a), normalizeExePath(b))
+}
+
+func normalizeExePath(path string) string {
+	path = strings.TrimSpace(path)
+	path = strings.Trim(path, `"`)
+	if path == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	return filepath.Clean(path)
+}
+
+var (
+	errStartupWrite = startupError("无法修改开机启动")
+	errStartupPath  = startupError("无法取得程序路径")
+)
+
+type startupError string
+
+func (e startupError) Error() string { return string(e) }

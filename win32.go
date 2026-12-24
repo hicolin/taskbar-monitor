@@ -59,6 +59,7 @@ var (
 	procCallNextHookEx                = user32.NewProc("CallNextHookEx")
 	procUnhookWindowsHookEx           = user32.NewProc("UnhookWindowsHookEx")
 	procLoadIconW                     = user32.NewProc("LoadIconW")
+	procLoadImageW                    = user32.NewProc("LoadImageW")
 	procDestroyIcon                   = user32.NewProc("DestroyIcon")
 	procCreateIconIndirect            = user32.NewProc("CreateIconIndirect")
 	procGetSystemMetrics              = user32.NewProc("GetSystemMetrics")
@@ -185,6 +186,10 @@ const (
 	csVRedraw = 0x0001
 
 	idcArrow = 32512
+
+	imageIcon      = 1
+	lrDefaultColor = 0
+	appIconID      = 1
 
 	hwndTop        = 0
 	hwndBottom     = 1

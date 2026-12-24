@@ -37,4 +37,4 @@
 go build -ldflags "-H windowsgui" -o taskbar-monitor.exe .
 ```
 
-直接运行 `taskbar-monitor.exe`。
+程序图标和名称已经嵌进 exe。改图标或版本信息后，先执行 `go generate`，再重新构建。`go generate` 需要 `goversioninfo`。直接运行 `taskbar-monitor.exe`。

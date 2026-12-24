@@ -87,13 +87,16 @@ type overlay struct {
 func newOverlay() (*overlay, error) {
 	class := utf16("TaskbarMonitorOverlay")
 	cursor, _, _ := procLoadCursorW.Call(0, idcArrow)
+	icon := loadAppIcon(0)
 	wc := wndClassEx{
 		CbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		Style:         csHRedraw | csVRedraw,
 		LpfnWndProc:   wndProcPtr,
 		HInstance:     moduleHandle(),
+		HIcon:         icon,
 		HCursor:       cursor,
 		LpszClassName: class,
+		HIconSm:       icon,
 	}
 	if atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
 		return nil, fmt.Errorf("注册窗口类失败: %v", err)

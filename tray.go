@@ -6,6 +6,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"taskbar-monitor/internal/trayicon"
 )
 
 const (
@@ -205,7 +207,7 @@ func makeTrayIcon() (uintptr, bool) {
 	}
 	screen, _, _ := procGetDC.Call(0)
 	if screen == 0 {
-		return loadSharedIcon(), false
+		return fallbackTrayIcon(size)
 	}
 	defer procReleaseDC.Call(0, screen)
 	hdr := bitmapInfoHeader{
@@ -220,7 +222,7 @@ func makeTrayIcon() (uintptr, bool) {
 	bmp, _, _ := procCreateDIBSection.Call(screen, uintptr(unsafe.Pointer(&hdr)), dibRGBColors, uintptr(unsafe.Pointer(&bits)), 0, 0)
 	runtime.KeepAlive(&hdr)
 	if bmp == 0 || bits == 0 {
-		return loadSharedIcon(), false
+		return fallbackTrayIcon(size)
 	}
 	pix := unsafe.Slice((*byte)(unsafe.Pointer(bits)), int(size*size*4))
 	paintTrayIcon(pix, int(size))
@@ -230,7 +232,7 @@ func makeTrayIcon() (uintptr, bool) {
 	runtime.KeepAlive(&maskBits[0])
 	if mask == 0 {
 		procDeleteObject.Call(bmp)
-		return loadSharedIcon(), false
+		return fallbackTrayIcon(size)
 	}
 	info := iconInfo{FIcon: 1, HbmMask: mask, HbmColor: bmp}
 	icon, _, _ := procCreateIconIndirect.Call(uintptr(unsafe.Pointer(&info)))
@@ -238,9 +240,20 @@ func makeTrayIcon() (uintptr, bool) {
 	procDeleteObject.Call(bmp)
 	procDeleteObject.Call(mask)
 	if icon == 0 {
-		return loadSharedIcon(), false
+		return fallbackTrayIcon(size)
 	}
 	return icon, true
+}
+
+func fallbackTrayIcon(size uintptr) (uintptr, bool) {
+	icon, _, _ := procLoadImageW.Call(moduleHandle(), appIconID, imageIcon, size, size, lrDefaultColor)
+	if icon != 0 {
+		return icon, true
+	}
+	if icon := loadAppIcon(0); icon != 0 {
+		return icon, false
+	}
+	return loadSharedIcon(), false
 }
 
 func loadSharedIcon() uintptr {
@@ -248,41 +261,27 @@ func loadSharedIcon() uintptr {
 	return icon
 }
 
-func paintTrayIcon(buf []byte, size int) {
-	pad := size / 8
-	if pad < 1 {
-		pad = 1
-	}
-	gap := size / 10
-	if gap < 1 {
-		gap = 1
-	}
-	inner := size - pad*2
-	barW := (inner - gap*2) / 3
-	if barW < 2 {
-		barW = 2
-	}
-	used := barW*3 + gap*2
-	x0 := (size - used) / 2
-	base := size - pad
-	heights := [3]int{inner * 46 / 100, inner * 72 / 100, inner}
-	colors := [3]color{{28, 104, 164}, {72, 86, 102}, {24, 116, 82}}
-	for i, h := range heights {
-		if h < 2 {
-			h = 2
+func loadAppIcon(size uintptr) uintptr {
+	if size != 0 {
+		icon, _, _ := procLoadImageW.Call(moduleHandle(), appIconID, imageIcon, size, size, lrDefaultColor)
+		if icon != 0 {
+			return icon
 		}
-		fillIconRect(buf, size, x0+i*(barW+gap), base-h, barW, h, colors[i])
 	}
+	icon, _, _ := procLoadIconW.Call(moduleHandle(), appIconID)
+	return icon
 }
 
-func fillIconRect(buf []byte, size, x, y, w, h int, c color) {
-	for py := y; py < y+h; py++ {
-		for px := x; px < x+w; px++ {
-			if px < 0 || py < 0 || px >= size || py >= size {
+func paintTrayIcon(buf []byte, size int) {
+	rgba := trayicon.RGBA(size)
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			src := (y*size + x) * 4
+			if rgba[src+3] == 0 {
 				continue
 			}
-			yy := size - 1 - py
-			blendPixel(buf, (yy*size+px)*4, c, 255)
+			yy := size - 1 - y
+			blendPixel(buf, (yy*size+x)*4, color{rgba[src], rgba[src+1], rgba[src+2]}, 255)
 		}
 	}
 }

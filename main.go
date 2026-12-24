@@ -17,6 +17,7 @@ func main() {
 		return
 	}
 	loadConfig()
+	repairStartupPath()
 	primeMetrics()
 	ov, err := newOverlay()
 	if err != nil {

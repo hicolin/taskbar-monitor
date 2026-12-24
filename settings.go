@@ -15,15 +15,18 @@ func ensureSettingsClass() error {
 		return nil
 	}
 	cursor, _, _ := procLoadCursorW.Call(0, idcArrow)
+	icon := loadAppIcon(0)
 	class := utf16("TaskbarMonitorSettings")
 	wc := wndClassEx{
 		CbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		Style:         csHRedraw | csVRedraw,
 		LpfnWndProc:   wndProcPtr,
 		HInstance:     moduleHandle(),
+		HIcon:         icon,
 		HCursor:       cursor,
 		HbrBackground: colorWindow + 1,
 		LpszClassName: class,
+		HIconSm:       icon,
 	}
 	atom, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 	runtime.KeepAlive(&wc)

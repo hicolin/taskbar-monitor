@@ -124,7 +124,40 @@ func formatMemPair(used, total uint64) string {
 
 func skipNIC(name string) bool {
 	n := strings.ToLower(name)
-	return strings.Contains(n, "loopback") || n == "lo" || strings.Contains(n, "isatap")
+	if n == "lo" {
+		return true
+	}
+	for _, part := range []string{
+		"loopback",
+		"isatap",
+		"teredo",
+		"6to4",
+		"vethernet",
+		"vswitch",
+		"hyper-v",
+		"virtual",
+		"本地连接*",
+		"local area connection*",
+		"vmware",
+		"virtualbox",
+		"vbox",
+		"docker",
+		"wsl",
+		"bluetooth",
+		"蓝牙",
+		"vpn",
+		"tap-",
+		"tun",
+		"npcap",
+		"wan miniport",
+		"wi-fi direct",
+		"kernel debug",
+	} {
+		if strings.Contains(n, part) {
+			return true
+		}
+	}
+	return false
 }
 
 func clampPct(v float64) float64 {
